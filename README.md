@@ -311,6 +311,9 @@ Natural next steps: add `hmac-secret` (derive per-credential secrets from a mast
 secret stored in the PIN page), enforce token permissions, persist `signCount`, and
 optionally port the transport to other CH32/CH55 boards.
 
+### Post-Quantum Cryptography (ML-DSA)
+Given the recent **NSA** news and guidance regarding **ECC** (Elliptic Curve Cryptography), I intend to work on an **experimental ML-DSA** (Module-Lattice-Based Digital Signature Algorithm) implementation for this project.
+
 ---
 
 ## Project layout
