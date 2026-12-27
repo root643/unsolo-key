@@ -23,6 +23,7 @@ int _write(int fd, const char *buf, int size) {
 #include "cbor.h"
 #include "fido2.h"
 #include "flash_passkey.h"
+#include "rng.h"
 
 void fido2_send_keepalive(uint32_t cid, uint8_t status) {
     // Stop any pending transmission immediately
@@ -218,6 +219,10 @@ int main()
 {
     SystemInit();
     Delay_Us(100);
+
+    // Seed the DRBG from touch-pad ADC noise before handling any command.
+    // If this fails, rng_bytes() retries on demand and operations fail closed.
+    rng_reseed();
 
     // Init USB clocks
     USBFS_RCC_Init();

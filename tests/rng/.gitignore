@@ -1,0 +1,4 @@
+test_drbg
+test_rng
+*.exe
+*.pdb

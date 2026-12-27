@@ -4,6 +4,7 @@
 #include "sha256.h"
 #include "cbor.h"
 #include "flash_passkey.h"
+#include "rng.h"
 #include "uECC.h"
 #include "debug_info.h"
 #include <string.h>
@@ -103,9 +104,25 @@ void process_client_pin(const uint8_t* req, uint16_t req_len, uint8_t* resp, uin
         *resp_len = 1 + encoder.length;
     } 
     else if (sub_cmd == 0x02) { // getKeyAgreement
-        // Generate a fresh ephemeral ECDH key pair for this session
+        // Generate a fresh ephemeral ECDH key pair for this session, seeded
+        // from fresh ADC entropy. Fail closed if the entropy source is unhealthy.
+        if (!rng_reseed()) {
+            ecdh_key_valid = false;
+            has_pin_token = false;
+            memset(ecdh_private_key, 0, sizeof(ecdh_private_key));
+            resp[0] = 0x21; // CTAP2_ERR_PROCESSING
+            *resp_len = 1;
+            return;
+        }
         uECC_set_rng(rng);
-        uECC_make_key(ecdh_public_key, ecdh_private_key, uECC_secp256r1());
+        if (!uECC_make_key(ecdh_public_key, ecdh_private_key, uECC_secp256r1())) {
+            ecdh_key_valid = false;
+            has_pin_token = false;
+            memset(ecdh_private_key, 0, sizeof(ecdh_private_key));
+            resp[0] = 0x21; // CTAP2_ERR_PROCESSING
+            *resp_len = 1;
+            return;
+        }
         ecdh_key_valid = true;
         has_pin_token = false; // Invalidate any existing token when new key agreement starts
         
@@ -153,7 +170,12 @@ void process_client_pin(const uint8_t* req, uint16_t req_len, uint8_t* resp, uin
         
         uint8_t shared_secret_x[32];
         // Use our ECDH private key (from GetKeyAgreement) to compute shared secret
-        uECC_shared_secret(host_pub, ecdh_private_key, shared_secret_x, uECC_secp256r1());
+        if (!uECC_shared_secret(host_pub, ecdh_private_key, shared_secret_x, uECC_secp256r1())) {
+            memset(shared_secret_x, 0, sizeof(shared_secret_x));
+            resp[0] = 0x21; // CTAP2_ERR_PROCESSING
+            *resp_len = 1;
+            return;
+        }
         
         if (active_pin_protocol == 2) {
             hkdf_sha256_ctap2(shared_secret_x, hmac_key, pin_shared_secret);
@@ -342,15 +364,28 @@ void process_client_pin(const uint8_t* req, uint16_t req_len, uint8_t* resp, uin
             
             pin_reset_retries();
             
-            // Generate token
-            rng(pin_token, 32);
+            // Generate a fresh token and IV from a freshly seeded DRBG.
+            has_pin_token = false;
+            memset(pin_token, 0, sizeof(pin_token));
+            if (!rng_reseed() || !rng_bytes(pin_token, 32)) {
+                memset(pin_token, 0, sizeof(pin_token));
+                resp[0] = 0x21; // CTAP2_ERR_PROCESSING
+                *resp_len = 1;
+                return;
+            }
             has_pin_token = true;
             
             // FIDO2.0 specifies 16 byte pinToken for Protocol 1 (subCmd 0x05)
             // FIDO2.1 specifies 32 byte pinUvAuthToken for Protocol 1 (subCmd 0x09)
             uint8_t iv[16] = {0};
             if (active_pin_protocol == 2) {
-                rng(iv, 16);
+                if (!rng_bytes(iv, sizeof(iv))) {
+                    memset(pin_token, 0, sizeof(pin_token));
+                    has_pin_token = false;
+                    resp[0] = 0x21; // CTAP2_ERR_PROCESSING
+                    *resp_len = 1;
+                    return;
+                }
             }
             
             if (sub_cmd == 0x05) {

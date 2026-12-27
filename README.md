@@ -1,15 +1,18 @@
 # CH32X035 FIDO2 Passkey — an open-source USB security key
 
 > [!WARNING]
-> **Do not use the current firmware with real accounts.**
-> The random number generator in `fido2.c` is not cryptographically secure:
-> it is a 32-bit xorshift PRNG seeded from only a few ADC readings, and the same
-> generator produces both the private key and the credential ID returned to the
-> relying party, so the private key may be recoverable from the credential ID.
-> Passkeys created with this firmware should be treated as unsafe. A fix (more
-> ADC entropy, SHA-256 conditioning, HMAC-DRBG and health checks) is in progress;
-> existing passkeys must be deleted and re-registered after it is released.
-> Thanks to [@tymrek](https://github.com/tymrek) for reporting this.
+> **Passkeys created with firmware before the RNG fix are unsafe.**
+> Older firmware used a 32-bit xorshift PRNG seeded from only a few ADC readings,
+> and the same generator produced both the private key and the credential ID sent
+> to the relying party, so the private key may be recoverable from the credential
+> ID. If you used any such build, delete those passkeys (or factory-reset the key)
+> and register them again after flashing this firmware — they cannot be repaired.
+> The new firmware replaces the xorshift PRNG with NIST SP 800-90A HMAC-DRBG
+> (SHA-256), seeded from thousands of raw ADC samples plus SysTick jitter and
+> reseeded before key generation; if the entropy health check fails, the operation
+> fails closed. The CH32X035 has no hardware TRNG, so this is still a software RNG,
+> not a certified TRNG — see [Security considerations](#security-considerations).
+> Thanks to [@tymrek](https://github.com/tymrek) for reporting the original flaw.
 
 ![unsolo-key PCB v0.1 — assembled key with the 3D-printed backer](docs/images/hero.jpg)
 
@@ -110,7 +113,10 @@ hand-written C for the CH32X035 — no SDK bloat, no dynamic memory, no RTOS.
   (patched: only P-256 is compiled in, saving ~4 KB of flash).
 - SHA-256, HMAC-SHA256, **AES-256-CBC** (kokke tiny-AES), **HKDF-SHA256** for
   PIN/UV auth protocol 2.
-- Software RNG seeded with on-chip ADC noise + timer jitter (**insecure — see warning**).
+- Software RNG: NIST SP 800-90A HMAC-DRBG (SHA-256), seeded from raw ADC noise +
+  SysTick jitter with SHA-256 conditioning, reseeded before key generation and
+  protected by fail-closed health checks (no hardware TRNG — see
+  [Security considerations](#security-considerations)).
 
 ### Storage
 - 5 resident-key slots in flash (256 B each): RP ID hash, **RP name**, **64-byte
@@ -219,6 +225,13 @@ make build
 - If read-protection ever gets re-enabled, `minichlink -p` unlocks it (wipes flash).
 - Alternative flasher: `wlink --chip ch32x035 flash main.bin`.
 
+> [!IMPORTANT]
+> **Migrating from a build with the old xorshift RNG:** flashing `main.bin` does
+> not erase the flash key store, and the stored passkeys cannot be repaired.
+> After flashing this firmware, delete every existing passkey
+> (`python host-tools/key_manager.py delete <rp-id>`) or factory-reset the key,
+> then register each passkey again.
+
 ---
 
 ## Host tools
@@ -255,7 +268,7 @@ python host-tools/validate_full.py                            # 27 checks, PIN 8
 
 ## Testing
 
-The project ships with two layers of verification:
+The project ships with three layers of verification:
 
 - **Automated (no touch):** `host-tools/validate_full.py` — 27 checks covering the
   transport, GetInfo fields, CredentialManagement with/without token (including the
@@ -264,6 +277,10 @@ The project ships with two layers of verification:
 - **Interactive (touch):** `host-tools/test_rt_reg.py uid name` registers a user;
   `test_rt_assert.py` walks a multi-account RP (bare getAssertion →
   `getNextAssertion` → end-of-list), allowList-directed assertions and pre-flight.
+- **Host unit tests (no hardware):** `make -C tests/rng check` runs the HMAC-DRBG
+  against NIST CAVP SHA-256 vectors, checks the end-to-end RNG output against a
+  reference model, and exercises the fail-closed entropy health checks. Requires
+  a host C compiler (`cc`, or pass e.g. `CC="zig cc"`).
 
 Everything is verified against a real **GitHub** account: passkey registration and
 login work in Chrome on Windows 11 (Windows Hello as the WebAuthn platform).
@@ -299,16 +316,16 @@ while remaining fully open and hand-written.
 | FIDO2 certification | none | FIDO2 / FIDO / U2F | FIDO2 / U2F | FIDO2 / U2F | FIDO2 / U2F |
 | Protocols beyond FIDO2 | — | PIV, OATH, OpenPGP, HMAC-SHA1 | (custom applets) | (U2F/FIDO2) | OTP / other |
 | Price | ~0.50 € PCB, hand-soldered (DIY) | 30–70 € | ~30 € | ~30–50 € | 10–50 € |
-| Hardware TRNG | no (insecure 32-bit xorshift — see warning) | yes | yes (nRF) | yes | yes |
+| Hardware TRNG | no (software HMAC-DRBG from ADC noise; not a certified TRNG) | yes | yes (nRF) | yes | yes |
 | Physical button | capacitive pad | rated button | rated button | rated button | button |
 | Attestation | self only | vendor/certified | self + vendor | self | vendor |
 
 **Trade-offs, honestly:** a commercial key buys you a certified secure element,
 certified attestation and platform certifications. This project trades those for
-total openness, a ~10× lower price and a fully auditable CTAP2 implementation. The
-current firmware is **not suitable for real accounts** because of the insecure RNG
-(see warning above); keep private keys out of reach of a debug probe (enable
-read-protection).
+total openness, a ~10× lower price and a fully auditable CTAP2 implementation.
+Passkeys created with builds predating the RNG fix are unsafe and must be deleted
+and re-registered (see the warning above); keep private keys out of reach of a
+debug probe (enable read-protection).
 
 ---
 
@@ -318,11 +335,17 @@ read-protection).
   Anyone with SWD/debug access (and no read protection) can extract them.
   For a real deployment, enable read protection after flashing:
   `minichlink -P`.
-- **Software RNG (critical, unfixed).** The CH32X035 has no hardware TRNG.
-  The current firmware uses a 32-bit xorshift PRNG seeded from only a few ADC
-  readings and timer jitter. The same generator produces the private key and
-  the credential ID sent to the site. This is not cryptographically secure —
-  see the warning at the top. Do not use credentials generated by this version.
+- **Software RNG (no hardware TRNG).** The CH32X035 has no TRNG. The firmware
+  uses NIST SP 800-90A HMAC-DRBG (SHA-256) seeded from 4096 raw 12-bit ADC
+  samples of the floating touch pad plus SysTick jitter, conditioned with
+  SHA-256. The DRBG is reseeded before key generation and token issuance, and
+  entropy health checks (range, transitions, total variation, rail saturation)
+  fail closed with `CTAP2_ERR_PROCESSING` if the source looks stuck, saturated or
+  too quiet. This fixes the xorshift flaw, but the noise source is not a
+  certified TRNG and the health checks are sanity thresholds, not a full
+  SP 800-90B assessment. The old 32-bit xorshift firmware used the same weak
+  generator for private keys and credential IDs; passkeys created with it are
+  unsafe, cannot be repaired, and must be deleted and re-registered.
 - **Self attestation only.** The AAGUID is a placeholder; no vendor attestation.
 - **No certifications** (FIDO Alliance / CC).
 - Capacitive-touch “button” is a convenience, not a tamper-rated switch.
@@ -340,6 +363,8 @@ Currently not implemented (Chrome / Windows Hello flows do not need them):
   permissions but not yet gated per command (defence-in-depth item).
 - Persistent `signCount`, on-flash key encryption, wear-leveling.
 - 5-slot resident store (plenty for typical use).
+- Hardware TRNG / certified entropy source — none on the CH32X035; the RNG is
+  HMAC-DRBG seeded from ADC noise with fail-closed health checks.
 
 Natural next steps: add `hmac-secret` (derive per-credential secrets from a master
 secret stored in the PIN page), enforce token permissions, persist `signCount`, and
@@ -360,10 +385,13 @@ Given the recent **NSA** news and guidance regarding **ECC** (Elliptic Curve Cry
 │   ├── flash_passkey.c   # resident-key + PIN-state flash store
 │   ├── cbor.c            # minimal CBOR encoder/decoder helpers
 │   ├── sha256.c, aes.c   # SHA-256, HMAC, AES-256-CBC
+│   ├── drbg.c, drbg.h    # NIST SP 800-90A HMAC-DRBG (SHA-256)
+│   ├── rng.c, rng.h      # ADC entropy collection, health checks, reseed API
 │   └── ch32x035_usbfs_device.c  # CH32X035 USBFS device driver
 ├── 3d/lengueta_usb/      # OpenSCAD + STL + Ender 3 G-code for the 3D-printed backer
 ├── pcb/                  # PCB v0.1 — design files coming soon (README)
 ├── docs/images/          # Photos of the PCB v0.1, the backer and the assembled key
+├── tests/rng/            # Host unit tests: DRBG NIST vectors + RNG health checks
 ├── ch32fun/              # vendored CH32X0xx framework + minichlink (MIT), needed to build/flash
 ├── micro-ecc/            # P-256 ECDSA/ECDH (BSD-2), trimmed to P-256 only
 └── host-tools/           # Python CLI: list/delete/change-pin + test suites

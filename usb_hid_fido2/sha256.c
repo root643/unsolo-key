@@ -139,7 +139,7 @@ void hmac_sha256(const uint8_t *key, size_t key_len, const uint8_t *data, size_t
     uint8_t k_ipad[64];
     uint8_t k_opad[64];
     uint8_t tk[32];
-    int i;
+    size_t i;
 
     if (key_len > 64) {
         sha256_init(&ctx);

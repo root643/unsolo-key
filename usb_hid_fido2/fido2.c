@@ -4,7 +4,7 @@
 #include "uECC.h"
 #include "flash_passkey.h"
 #include "pin.h"
-#include "ch32fun.h"
+#include "rng.h"
 #include "ch32fun.h"
 #include "debug_info.h"
 #include <string.h>
@@ -34,22 +34,33 @@ void uECC_yield(void) {
 static int touch_adc_init_done = 0;
 static uint32_t touch_baseline = 0;
 
+int fido2_touch_adc_read_raw(void) {
+    GPIOA->CFGLR = (GPIOA->CFGLR & ~(0xF << 8)) | (0x3 << 8); // PA2 output PP
+    GPIOA->OUTDR &= ~(1 << 2);
+    
+    Delay_Us(10);
+    
+    __disable_irq();
+    GPIOA->CFGLR = (GPIOA->CFGLR & ~(0xF << 8)) | (0x8 << 8); // PA2 input PU
+    GPIOA->OUTDR |= (1 << 2); 
+    ADC1->CTLR2 |= ADC_SWSTART;
+    __enable_irq();
+    
+    int t = 0;
+    for (; t < 100000 && !(ADC1->STATR & ADC_EOC); t++);
+    if (t >= 100000) {
+        return -1;
+    }
+    return (int)(ADC1->RDATAR & 0x0FFF);
+}
+
 static uint32_t read_touch_pa2(void) {
     uint32_t sum = 0;
     for(int i = 0; i < 4; i++) {
-        GPIOA->CFGLR = (GPIOA->CFGLR & ~(0xF << 8)) | (0x3 << 8); // PA2 output PP
-        GPIOA->OUTDR &= ~(1 << 2);
-        
-        Delay_Us(10);
-        
-        __disable_irq();
-        GPIOA->CFGLR = (GPIOA->CFGLR & ~(0xF << 8)) | (0x8 << 8); // PA2 input PU
-        GPIOA->OUTDR |= (1 << 2); 
-        ADC1->CTLR2 |= ADC_SWSTART;
-        __enable_irq();
-        
-        for(int t = 0; t < 100000 && !(ADC1->STATR & ADC_EOC); t++);
-        sum += ADC1->RDATAR;
+        int v = fido2_touch_adc_read_raw();
+        if (v >= 0) {
+            sum += (uint32_t)v;
+        }
     }
     return sum;
 }
@@ -109,13 +120,10 @@ uint8_t fido2_wait_for_user_presence(uint32_t cid) {
     uint32_t base = base_sum / 16;
     touch_baseline = base;
 
-    // Feed ADC jitter into the RNG entropy pool (floating pad = noise source)
-    {
-        extern uint32_t g_adc_entropy;
-        for (int i = 0; i < 8; i++) {
-            g_adc_entropy ^= read_touch_pa2() + 0x9E3779B9u + (g_adc_entropy << 3);
-            Delay_Us(31);
-        }
+    // Reseed the DRBG with fresh ADC entropy before asking for user presence.
+    // Fail closed if the entropy source looks stuck or unhealthy.
+    if (!rng_reseed()) {
+        return 0x21; // CTAP2_ERR_PROCESSING
     }
 
     // Send UP_NEEDED immediately to let the host know we are interactive
@@ -158,32 +166,6 @@ uint8_t fido2_wait_for_user_presence(uint32_t cid) {
     return 0x00; // success
 }
 
-
-static uint32_t hardware_rand() {
-    static uint32_t prng_state = 0x12345678; // Non-zero seed
-    static uint32_t call_counter = 0;
-
-    // Mix ADC noise (touch pad floats -> real entropy) and SysTick jitter.
-    // adc_entropy is refreshed by init_touch_adc()/UP waits.
-    extern uint32_t g_adc_entropy;
-    prng_state ^= g_adc_entropy ^ (uint32_t)SysTick->CNT ^ (call_counter++ * 0x9E3779B9u);
-    prng_state ^= prng_state << 13;
-    prng_state ^= prng_state >> 17;
-    prng_state ^= prng_state << 5;
-
-    return prng_state;
-}
-
-uint32_t g_adc_entropy = 0x13579BDF;
-
-// Hardware-seeded RNG for uECC
-int rng(uint8_t *dest, unsigned size) {
-    for (unsigned i = 0; i < size; i++) {
-        uint32_t r = hardware_rand();
-        dest[i] = (uint8_t)(r >> 24);
-    }
-    return 1;
-}
 
 // Very basic CBOR value scanner (Proof of Concept)
 // Looks for a map key and returns pointer to the string/bytes
@@ -516,8 +498,13 @@ static uint16_t ga_build_response(uint8_t* resp, const ResidentKey* rk,
     __attribute__((aligned(4))) uint8_t sig[64];
     uECC_set_rng(rng);
     fido2_send_keepalive(g_current_cid, 1);
-    uECC_sign(privk, sigHash, 32, sig, uECC_secp256r1());
+    int signed_ok = uECC_sign(privk, sigHash, 32, sig, uECC_secp256r1());
+    memset(privk, 0, sizeof(privk));
     fido2_send_keepalive(g_current_cid, 1);
+    if (!signed_ok) {
+        resp[0] = 0x21; // CTAP2_ERR_PROCESSING
+        return 1;
+    }
 
     uint8_t der[72];
     int der_len = ecdsa_sig_to_der(sig, der);
@@ -764,7 +751,13 @@ void fido2_process_cbor(uint8_t *req, uint16_t req_len, uint8_t *resp, uint16_t 
         __attribute__((aligned(4))) uint8_t public_key[64];
         uECC_set_rng(rng);
         fido2_send_keepalive(cid, 1);
-        uECC_make_key(public_key, private_key, uECC_secp256r1());
+        if (!uECC_make_key(public_key, private_key, uECC_secp256r1())) {
+            memset(private_key, 0, sizeof(private_key));
+            fido2_send_keepalive(cid, 1);
+            resp[0] = 0x21; // CTAP2_ERR_PROCESSING
+            *resp_len = 1;
+            return;
+        }
         fido2_send_keepalive(cid, 1);
 
         // 4b. Extract user.id & user.name (key 0x03)
@@ -784,10 +777,17 @@ void fido2_process_cbor(uint8_t *req, uint16_t req_len, uint8_t *resp, uint16_t 
 
         // 4c. Generate random credential_id
         uint8_t credential_id[32];
-        rng(credential_id, 32);
+        if (!rng_bytes(credential_id, sizeof(credential_id))) {
+            memset(private_key, 0, sizeof(private_key));
+            resp[0] = 0x21; // CTAP2_ERR_PROCESSING
+            *resp_len = 1;
+            return;
+        }
 
         // 4d. Save Passkey to Flash
-        if (passkey_save(rpIdHash, rp_id, rp_id_len, user_id, user_id_len, user_name, user_name_len, credential_id, private_key) != 0) {            resp[0] = 0x28; // CTAP2_ERR_KEY_STORE_FULL
+        if (passkey_save(rpIdHash, rp_id, rp_id_len, user_id, user_id_len, user_name, user_name_len, credential_id, private_key) != 0) {
+            memset(private_key, 0, sizeof(private_key));
+            resp[0] = 0x28; // CTAP2_ERR_KEY_STORE_FULL
             *resp_len = 1;
             return;
         }
@@ -832,7 +832,13 @@ void fido2_process_cbor(uint8_t *req, uint16_t req_len, uint8_t *resp, uint16_t 
 
         __attribute__((aligned(4))) uint8_t signature[64];
         fido2_send_keepalive(cid, 1); // 1 = PROCESSING (We finished waiting for UP)
-        uECC_sign(private_key, sigHash, sizeof(sigHash), signature, uECC_secp256r1());
+        if (!uECC_sign(private_key, sigHash, sizeof(sigHash), signature, uECC_secp256r1())) {
+            memset(private_key, 0, sizeof(private_key));
+            resp[0] = 0x21; // CTAP2_ERR_PROCESSING
+            *resp_len = 1;
+            return;
+        }
+        memset(private_key, 0, sizeof(private_key));
         
         uint8_t der_sig[72];
         int der_sig_len = ecdsa_sig_to_der(signature, der_sig);

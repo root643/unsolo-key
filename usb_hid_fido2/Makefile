@@ -3,9 +3,9 @@ all : flash
 TARGET:=main
 
 TARGET_MCU?=CH32X035
-ADDITIONAL_C_FILES:=ch32x035_usbfs_device.c usb_desc.c sha256.c aes.c cbor.c fido2.c pin.c flash_passkey.c ../micro-ecc/uECC.c
+ADDITIONAL_C_FILES:=ch32x035_usbfs_device.c usb_desc.c sha256.c aes.c cbor.c fido2.c pin.c flash_passkey.c drbg.c rng.c ../micro-ecc/uECC.c
 
-CFLAGS+=-I../micro-ecc -DuECC_OPTIMIZATION_LEVEL=3 -flto
+CFLAGS+=-Os -I../micro-ecc -DuECC_OPTIMIZATION_LEVEL=3 -flto
 # Only P-256 is needed; disabling other curves saves several KB of flash
 CFLAGS+=-DuECC_SUPPORTS_secp160r1=0 -DuECC_SUPPORTS_secp192r1=0 -DuECC_SUPPORTS_secp224r1=0 -DuECC_SUPPORTS_secp256k1=0
 
