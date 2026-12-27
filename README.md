@@ -58,7 +58,7 @@ Each release lists SHA-256 checksums and step-by-step flashing instructions
 Passkeys are the modern replacement for passwords, and a hardware security key is
 the most phishing-resistant way to store them. Commercial keys cost 30–70 € and are
 closed source. This project shows that a **fully open**, spec-compliant CTAP2
-authenticator fits on a **~5 € development board**, and it was built as a learning
+authenticator fits on a **~5 € custom PCB (v0.1)**, and it was built as a learning
 journey through the FIDO2/CTAP2 protocol from the register level up.
 
 The firmware, transport, CBOR encoding, crypto integration and flash storage are all
@@ -153,8 +153,14 @@ Key design decisions:
 
 - **MCU:** WCH **CH32X035** (QingKe RISC-V4C, up to 48 MHz, 62 KB flash, 20 KB SRAM,
   native USB FS + PD).
-- **Board:** [WeAct CH32X035 CoreBoard](https://github.com/WeActStudio/WeActStudio.CH32X035CoreBoard)
-  (micro-USB, breakouts for PA/PB, BOOT button, touch pad on **PA2**).
+- **PCB v0.1:** custom USB-A dongle board for this project — CH32X035, integrated
+  USB-A edge contacts, capacitive touch pad on the top face and pads for flashing
+  with the WCH-LinkE. The **PCB v0.1 design files (schematic, PCB layout, Gerbers,
+  BOM) will be published soon** — see [`pcb/README.md`](pcb/README.md).
+- **3D-printed backer (optional):** printable backer glued to the back of the PCB
+  to bring it up to standard USB-A thickness (and, in the "cuerpo" variant, add a
+  thicker grip). STL/SCAD sources, Ender 3 G-code and print notes:
+  [`3d/lengueta_usb/`](3d/lengueta_usb/README.md).
 - **Programmer (recommended):** WCH-LinkE — 3 wires: `SWDIO → DIO (PC18)`,
   `SWCLK → DCK (PC19)`, `GND → GND`. (CH32X035 debug is the **2-wire SDI**;
   the clock line is required.)
@@ -162,6 +168,11 @@ Key design decisions:
 > ⚠️ The first time you use a WCH-LinkE on Windows you must bind **WinUSB** to the
 > probe (interface 0, VID `1A86` PID `8010`) with [Zadig](https://zadig.akeo.ie) so
 > `minichlink`/`wlink` can talk to it.
+
+### Photos
+
+Photos of the PCB v0.1, the 3D-printed backer and the assembled key will be
+added soon.
 
 ---
 
@@ -327,6 +338,8 @@ Given the recent **NSA** news and guidance regarding **ECC** (Elliptic Curve Cry
 │   ├── cbor.c            # minimal CBOR encoder/decoder helpers
 │   ├── sha256.c, aes.c   # SHA-256, HMAC, AES-256-CBC
 │   └── ch32x035_usbfs_device.c  # CH32X035 USBFS device driver
+├── 3d/lengueta_usb/      # OpenSCAD + STL + Ender 3 G-code for the 3D-printed backer
+├── pcb/                  # PCB v0.1 — design files coming soon (README)
 ├── ch32fun/              # CH32X0xx framework + minichlink (MIT)
 ├── micro-ecc/            # P-256 ECDSA/ECDH (BSD-2), trimmed to P-256 only
 └── host-tools/           # Python CLI: list/delete/change-pin + test suites
