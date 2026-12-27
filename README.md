@@ -1,5 +1,7 @@
 # CH32X035 FIDO2 Passkey — an open-source USB security key
 
+![unsolo-key PCB v0.1 — assembled key with the 3D-printed backer](docs/images/hero.jpg)
+
 A working, from-scratch **FIDO2 / WebAuthn USB security key (passkey authenticator)**
 built on the tiny, cheap **WCH CH32X035** RISC-V microcontroller.
 
@@ -58,7 +60,8 @@ Each release lists SHA-256 checksums and step-by-step flashing instructions
 Passkeys are the modern replacement for passwords, and a hardware security key is
 the most phishing-resistant way to store them. Commercial keys cost 30–70 € and are
 closed source. This project shows that a **fully open**, spec-compliant CTAP2
-authenticator fits on a **~5 € custom PCB (v0.1)**, and it was built as a learning
+authenticator fits on a **hand-soldered custom PCB (v0.1) that costs around
+50 cents**, and it was built as a learning
 journey through the FIDO2/CTAP2 protocol from the register level up.
 
 The firmware, transport, CBOR encoding, crypto integration and flash storage are all
@@ -153,10 +156,11 @@ Key design decisions:
 
 - **MCU:** WCH **CH32X035** (QingKe RISC-V4C, up to 48 MHz, 62 KB flash, 20 KB SRAM,
   native USB FS + PD).
-- **PCB v0.1:** custom USB-A dongle board for this project — CH32X035, integrated
-  USB-A edge contacts, capacitive touch pad on the top face and pads for flashing
-  with the WCH-LinkE. The **PCB v0.1 design files (schematic, PCB layout, Gerbers,
-  BOM) will be published soon** — see [`pcb/README.md`](pcb/README.md).
+- **PCB v0.1:** custom USB-A dongle board for this project — **hand-soldered** and
+  costing **around 50 cents** — with the CH32X035, integrated USB-A edge contacts,
+  a capacitive touch pad on the top face and pads for flashing with the WCH-LinkE.
+  The **PCB v0.1 design files (schematic, PCB layout, Gerbers, BOM) will be
+  published soon** — see [`pcb/README.md`](pcb/README.md).
 - **3D-printed backer (optional):** printable backer glued to the back of the PCB
   to bring it up to standard USB-A thickness (and, in the "cuerpo" variant, add a
   thicker grip). STL/SCAD sources, Ender 3 G-code and print notes:
@@ -171,8 +175,13 @@ Key design decisions:
 
 ### Photos
 
-Photos of the PCB v0.1, the 3D-printed backer and the assembled key will be
-added soon.
+| PCB v0.1 — bare board and assembled key | 3D-printed backer ("cuerpo" variant) |
+|---|---|
+| ![PCB v0.1 — unpopulated board next to an assembled key](docs/images/pcb-v01.jpg) | ![Back of the key with the 3D-printed backer attached](docs/images/back-3d.jpg) |
+
+<img src="docs/images/pair.jpg" alt="Assembled key (top) and unpopulated PCB v0.1 (bottom)" width="560">
+
+*Top: assembled key (front side with the CH32X035 and touch pad). Bottom: bare PCB v0.1.*
 
 ---
 
@@ -255,7 +264,7 @@ login work in Chrome on Windows 11 (Windows Hello as the WebAuthn platform).
 | | **This project** | [SoloKeys Solo 1](https://github.com/solokeys/solo1) | [LionKey](https://github.com/pokusew/lionkey) | [pico-fido](https://github.com/pico-fido/pico-fido) | [OpenSK](https://github.com/google/opensk) |
 |---|---|---|---|---|---|
 | MCU | CH32X035 (RISC-V) | STM32L432 (Cortex-M4) | STM32H533 (Cortex-M33) | RP2040 (Cortex-M0+) | nRF52840 (Cortex-M4) |
-| Board price (approx.) | ~5 € | ~25–50 € | NUCLEO board ~25 €+ | ~10 € | ~25–40 € |
+| Board price (approx.) | ~0.50 € (hand-soldered) | ~25–50 € | NUCLEO board ~25 €+ | ~10 € | ~25–40 € |
 | Language | C | C | C | C | Rust |
 | CTAP2 | 2.0 + 2.1 subset | 2.0 (+2.1-preview) | 2.1 | 2.0/2.1 subset | 2.0/2.1 |
 | PIN protocols | **1 and 2** | 1 | 1 and 2 | 1 | 1 and 2 |
@@ -278,7 +287,7 @@ while remaining fully open and hand-written.
 | Secure element | none (MCU flash) | certified secure element | none | certified | certified (varies) |
 | FIDO2 certification | none | FIDO2 / FIDO / U2F | FIDO2 / U2F | FIDO2 / U2F | FIDO2 / U2F |
 | Protocols beyond FIDO2 | — | PIV, OATH, OpenPGP, HMAC-SHA1 | (custom applets) | (U2F/FIDO2) | OTP / other |
-| Price | ~5 € (DIY) | 30–70 € | ~30 € | ~30–50 € | 10–50 € |
+| Price | ~0.50 € PCB, hand-soldered (DIY) | 30–70 € | ~30 € | ~30–50 € | 10–50 € |
 | Hardware TRNG | no (SW seeded) | yes | yes (nRF) | yes | yes |
 | Physical button | capacitive pad | rated button | rated button | rated button | button |
 | Attestation | self only | vendor/certified | self + vendor | self | vendor |
@@ -340,6 +349,7 @@ Given the recent **NSA** news and guidance regarding **ECC** (Elliptic Curve Cry
 │   └── ch32x035_usbfs_device.c  # CH32X035 USBFS device driver
 ├── 3d/lengueta_usb/      # OpenSCAD + STL + Ender 3 G-code for the 3D-printed backer
 ├── pcb/                  # PCB v0.1 — design files coming soon (README)
+├── docs/images/          # Photos of the PCB v0.1, the backer and the assembled key
 ├── ch32fun/              # CH32X0xx framework + minichlink (MIT)
 ├── micro-ecc/            # P-256 ECDSA/ECDH (BSD-2), trimmed to P-256 only
 └── host-tools/           # Python CLI: list/delete/change-pin + test suites

@@ -4,6 +4,8 @@ Pieza imprimible que se pega en la **cara inferior** de la PCB (el plano GND
 enmascarado, sin componentes) para darle grosor de USB normal. No toca ni tapa
 los dedos dorados, que están en la cara superior.
 
+![Respaldo impreso en 3D (variante cuerpo) pegado a la PCB](../../docs/images/back-3d.jpg)
+
 ## Dos variantes, un mismo SCAD
 
 | Variante | Archivo STL | Qué es | Espesor total con PCB 1,6 + cinta 0,05 |
