@@ -1,19 +1,5 @@
 # CH32X035 FIDO2 Passkey — an open-source USB security key
 
-> [!WARNING]
-> **Passkeys created with firmware before the RNG fix are unsafe.**
-> Older firmware used a 32-bit xorshift PRNG seeded from only a few ADC readings,
-> and the same generator produced both the private key and the credential ID sent
-> to the relying party, so the private key may be recoverable from the credential
-> ID. If you used any such build, delete those passkeys (or factory-reset the key)
-> and register them again after flashing this firmware — they cannot be repaired.
-> The new firmware replaces the xorshift PRNG with NIST SP 800-90A HMAC-DRBG
-> (SHA-256), seeded from thousands of raw ADC samples plus SysTick jitter and
-> reseeded before key generation; if the entropy health check fails, the operation
-> fails closed. The CH32X035 has no hardware TRNG, so this is still a software RNG,
-> not a certified TRNG — see [Security considerations](#security-considerations).
-> Thanks to [@tymrek](https://github.com/tymrek) for reporting the original flaw.
-
 ![unsolo-key PCB v0.1 — assembled key with the 3D-printed backer](docs/images/hero.jpg)
 
 A working, from-scratch **FIDO2 / WebAuthn USB security key (passkey authenticator)**
@@ -40,14 +26,24 @@ and **CredentialManagement** with per-command token verification.
 
 ## Download prebuilt firmware
 
-No toolchain required to try it — grab the latest prebuilt binaries from the
-**[Releases](https://github.com/root643/unsolo-key/releases)** page:
+No toolchain required to try it — grab the latest prebuilt binaries (**v1.0.1**)
+from the **[Releases](https://github.com/root643/unsolo-key/releases)** page:
 
 - `firmware-main.bin` — raw binary, base address `0x08000000` (for `minichlink` / `wlink`)
 - `firmware-main.hex` — Intel HEX (for WCH-ISPStudio / `wchisp`)
 
 Each release lists SHA-256 checksums and step-by-step flashing instructions
 (WCH-LinkE 3-wire SDI or USB-bootloader methods).
+
+> [!IMPORTANT]
+> **Upgrading from v1.0.0 or earlier?** Those builds used a 32-bit xorshift PRNG
+> that could leak private keys through the credential ID; they are superseded by
+> **v1.0.1**, which replaces it with NIST SP 800-90A HMAC-DRBG (SHA-256) and
+> fail-closed entropy health checks. Flashing does not erase the key store:
+> delete every passkey created with an older build (or factory-reset the key) and
+> register it again — they cannot be repaired. The CH32X035 has no hardware TRNG
+> or secure element; see [Security considerations](#security-considerations).
+> Thanks to [@tymrek](https://github.com/tymrek) for reporting the original flaw.
 
 ---
 
@@ -226,9 +222,9 @@ make build
 - Alternative flasher: `wlink --chip ch32x035 flash main.bin`.
 
 > [!IMPORTANT]
-> **Migrating from a build with the old xorshift RNG:** flashing `main.bin` does
-> not erase the flash key store, and the stored passkeys cannot be repaired.
-> After flashing this firmware, delete every existing passkey
+> **Upgrading from v1.0.0 or earlier (old xorshift RNG):** flashing this firmware
+> does not erase the flash key store, and the stored passkeys cannot be repaired.
+> After flashing, delete every existing passkey
 > (`python host-tools/key_manager.py delete <rp-id>`) or factory-reset the key,
 > then register each passkey again.
 
@@ -323,9 +319,9 @@ while remaining fully open and hand-written.
 **Trade-offs, honestly:** a commercial key buys you a certified secure element,
 certified attestation and platform certifications. This project trades those for
 total openness, a ~10× lower price and a fully auditable CTAP2 implementation.
-Passkeys created with builds predating the RNG fix are unsafe and must be deleted
-and re-registered (see the warning above); keep private keys out of reach of a
-debug probe (enable read-protection).
+Passkeys created with builds predating v1.0.1 are unsafe and must be deleted
+and re-registered (see [Security considerations](#security-considerations)); keep
+private keys out of reach of a debug probe (enable read-protection).
 
 ---
 
@@ -343,9 +339,10 @@ debug probe (enable read-protection).
   fail closed with `CTAP2_ERR_PROCESSING` if the source looks stuck, saturated or
   too quiet. This fixes the xorshift flaw, but the noise source is not a
   certified TRNG and the health checks are sanity thresholds, not a full
-  SP 800-90B assessment. The old 32-bit xorshift firmware used the same weak
-  generator for private keys and credential IDs; passkeys created with it are
-  unsafe, cannot be repaired, and must be deleted and re-registered.
+  SP 800-90B assessment. The old 32-bit xorshift firmware (v1.0.0 and earlier)
+  used the same weak generator for private keys and credential IDs; passkeys
+  created with it are unsafe, cannot be repaired, and must be deleted and
+  re-registered.
 - **Self attestation only.** The AAGUID is a placeholder; no vendor attestation.
 - **No certifications** (FIDO Alliance / CC).
 - Capacitive-touch “button” is a convenience, not a tamper-rated switch.
