@@ -350,7 +350,7 @@ Given the recent **NSA** news and guidance regarding **ECC** (Elliptic Curve Cry
 ├── 3d/lengueta_usb/      # OpenSCAD + STL + Ender 3 G-code for the 3D-printed backer
 ├── pcb/                  # PCB v0.1 — design files coming soon (README)
 ├── docs/images/          # Photos of the PCB v0.1, the backer and the assembled key
-├── ch32fun/              # CH32X0xx framework + minichlink (MIT)
+├── ch32fun/              # vendored CH32X0xx framework + minichlink (MIT), needed to build/flash
 ├── micro-ecc/            # P-256 ECDSA/ECDH (BSD-2), trimmed to P-256 only
 └── host-tools/           # Python CLI: list/delete/change-pin + test suites
 ```
