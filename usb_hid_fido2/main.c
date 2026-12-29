@@ -23,6 +23,9 @@ int _write(int fd, const char *buf, int size) {
 #include "cbor.h"
 #include "fido2.h"
 #include "flash_passkey.h"
+#ifdef MLDSA_EXP_MODE
+#include "mldsa_exp.h"
+#endif
 #include "rng.h"
 
 void fido2_send_keepalive(uint32_t cid, uint8_t status) {
@@ -205,6 +208,19 @@ void ProcessCTAPHID(uint8_t *buffer, uint16_t len) {
             ctap_send_response(cid, ctap_cmd, ctap_resp_buf, 0); // Empty response = success
         } else if (ctap_cmd == 0x84) { // CTAPHID_LOCK
             ctap_send_response(cid, ctap_cmd, ctap_resp_buf, 0); // Empty response = success
+#ifdef MLDSA_EXP_MODE
+        } else if (ctap_cmd == 0xC1) { // TEST-ONLY: experimental ML-DSA-44 selftest
+            uint32_t cyc[4] = {0, 0, 0, 0};
+            int rc = mldsa_exp_selftest(cyc);
+            ctap_resp_buf[0] = (uint8_t)(rc & 0xFF);
+            for (int i = 0; i < 4; i++) {
+                ctap_resp_buf[1 + i * 4] = (uint8_t)(cyc[i] & 0xFF);
+                ctap_resp_buf[2 + i * 4] = (uint8_t)((cyc[i] >> 8) & 0xFF);
+                ctap_resp_buf[3 + i * 4] = (uint8_t)((cyc[i] >> 16) & 0xFF);
+                ctap_resp_buf[4 + i * 4] = (uint8_t)((cyc[i] >> 24) & 0xFF);
+            }
+            ctap_send_response(cid, ctap_cmd, ctap_resp_buf, 17);
+#endif
         } else {
             // Unknown command - MUST respond with error or host hangs forever!
             ctap_resp_buf[0] = 0x01; // ERR_INVALID_CMD
