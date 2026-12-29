@@ -1,65 +1,67 @@
 # ML-DSA-44 experimental (issue #2)
 
-> **Estado:** rama `experimental/mldsa`, **solo investigación / test**.
-> No es producción, no está integrada en CTAP2/WebAuthn y el binario que se
-> construye con `MLDSA_EXP=1` **no se debe distribuir** (expone el comando
-> vendor CTAPHID `0xC1`, no estándar). La rama parte de `v1.0.1` (`2b01a92`) y
-> deja intactos los flujos ES256 de producción.
+> **Status:** `experimental/mldsa` branch, **research / test-only**.
+> This is not production firmware, it is not integrated into CTAP2/WebAuthn,
+> and a build made with `MLDSA_EXP=1` exposes the non-standard vendor CTAPHID
+> command `0xC1`. Do not ship it in products or use it for real credentials.
+> The branch starts from `v1.0.1` (`2b01a92`) and leaves the production ES256
+> flows untouched.
 
-## Resumen
+## Summary
 
-Se investigó y se probó en hardware una implementación experimental de
-**ML-DSA-44** (FIPS 204) para el CH32X035 usando
+We investigated and tested on hardware an experimental **ML-DSA-44** (FIPS 204)
+implementation for the CH32X035 using
 **[pq-code-package/mldsa-native](https://github.com/pq-code-package/mldsa-native)**.
-El resultado es una prueba de viabilidad: ML-DSA-44 compila, cabe en el MCU y
-completa keygen → sign → verify → rechazo de firma alterada en la devboard,
-alimentado por el RNG health-checked de v1.0.1. Todavía **no** es una credencial
-WebAuthn utilizable.
+The result is a feasibility proof: ML-DSA-44 compiles, fits in the MCU and
+completes keygen -> sign -> verify -> tampered-signature rejection on the
+devboard, seeded by the health-checked RNG from v1.0.1. It is **not** a usable
+WebAuthn credential yet.
 
-Lo que se hizo, en orden:
+What was done, in order:
 
-1. Estudio de viabilidad y elección de parámetro: ML-DSA-44 es el único de los
-   tres parámetros de FIPS 204 que cabe en 62 KB de flash / 20 KB de RAM.
-2. Vendorizado del subconjunto necesario de `mldsa-native` v2.1.0 en
+1. Feasibility study and parameter choice: ML-DSA-44 is the only one of the
+   three FIPS 204 parameter sets that fits in 62 KB flash / 20 KB RAM.
+2. Vendored the required subset of `mldsa-native` v2.1.0 in
    `third_party/mldsa-native/`.
-3. Módulo experimental `usb_hid_fido2/mldsa_exp.{c,h}` con wrappers de
-   keygen/sign/verify, `randombytes()` conectado a `rng_bytes()` y un selftest.
-4. Integración en el build solo con `MLDSA_EXP=1` y comando vendor de test
-   `0xC1` en `main.c`.
-5. Medición de flash/RAM/stack y compilación de ML-DSA-65 y ML-DSA-87 para
-   comparar (no caben en el CH32X035).
-6. Prueba en la devboard CH32X035 con el electrodo PA2 tocado y al aire.
-7. Documentación de resultados, límites y siguientes pasos.
+3. Experimental module `usb_hid_fido2/mldsa_exp.{c,h}` with keygen/sign/verify
+   wrappers, `randombytes()` wired to `rng_bytes()` and a self-test.
+4. Build integration only with `MLDSA_EXP=1`, plus the test-only vendor command
+   `0xC1` in `main.c`.
+5. Flash/RAM/stack measurements, and compiles of ML-DSA-65 and ML-DSA-87 for
+   comparison (they do not fit in the CH32X035).
+6. Hardware run on the CH32X035 devboard with the PA2 electrode touched and
+   floating.
+7. Documentation of results, limitations and next steps.
 
-## Repositorio upstream utilizado
+## Upstream repository used
 
-- **Repositorio:** [pq-code-package/mldsa-native](https://github.com/pq-code-package/mldsa-native)
-- **Versión:** `v2.1.0` (commit `c9999d7`)
-- **Licencia:** Apache-2.0 OR ISC OR MIT
-  (`third_party/mldsa-native/LICENSE`, también `LICENSE` en la raíz del repo)
-- **Qué se vendorizó:** el núcleo C `mldsa/` (`mldsa_native.c`,
+- **Repository:** [pq-code-package/mldsa-native](https://github.com/pq-code-package/mldsa-native)
+- **Version:** `v2.1.0` (commit `c9999d7`)
+- **License:** Apache-2.0 OR ISC OR MIT
+  (`third_party/mldsa-native/LICENSE`, also `LICENSE` at the repo root)
+- **What was vendored:** the C core `mldsa/` (`mldsa_native.c`,
   `mldsa_native.h`, `mldsa_native_config.h`, `mldsa_native_asm.S`, `src/`,
-  `README.md`) y la licencia. Se quitaron los backends nativos para
-  aarch64/x86_64/armv81m y se dejaron **C portable + RV32IM**. El detalle está
-  en `third_party/mldsa-native/UPSTREAM`.
-- **Qué es propio de unsolo-key:** los wrappers `mldsa_exp.{c,h}`, el puente
-  `randombytes()` → `rng_bytes()`, la integración en Makefile/`main.c`, el
-  selftest, el script de test y esta documentación. La implementación
-  criptográfica de ML-DSA es de `mldsa-native`.
+  `README.md`) and the license. The aarch64/x86_64/armv81m native backends
+  were removed, keeping **portable C + RV32IM**. Details are in
+  `third_party/mldsa-native/UPSTREAM`.
+- **What is unsolo-key's own:** the `mldsa_exp.{c,h}` wrappers, the
+  `randombytes()` -> `rng_bytes()` glue, the Makefile/`main.c` integration,
+  the self-test, the test script and this documentation. The ML-DSA
+  cryptographic implementation itself comes from `mldsa-native`.
 
-## Cambios en la rama
+## Changes on the branch
 
-| Archivo | Qué hace |
+| File | Purpose |
 |---|---|
-| `third_party/mldsa-native/` | Subconjunto vendorizado de `mldsa-native` v2.1.0 (ver arriba). |
-| `usb_hid_fido2/mldsa_exp.h` / `.c` | API experimental y selftest ML-DSA-44. |
-| `usb_hid_fido2/Makefile` | Con `MLDSA_EXP=1` agrega defines, include y fuentes; sin el flag el build queda igual que v1.0.1. |
-| `usb_hid_fido2/main.c` | Bajo `#ifdef MLDSA_EXP_MODE`, atiende el comando vendor `0xC1`. |
-| `tests/mldsa/mldsa_exp_test.py` | Cliente host que envía `0xC1` y muestra estado y tiempos. |
+| `third_party/mldsa-native/` | Vendored subset of `mldsa-native` v2.1.0 (see above). |
+| `usb_hid_fido2/mldsa_exp.h` / `.c` | Experimental ML-DSA-44 API and self-test. |
+| `usb_hid_fido2/Makefile` | With `MLDSA_EXP=1` adds defines, include path and sources; without the flag the build is identical to v1.0.1. |
+| `usb_hid_fido2/main.c` | Under `#ifdef MLDSA_EXP_MODE`, handles vendor command `0xC1`. |
+| `tests/mldsa/mldsa_exp_test.py` | Host client that sends `0xC1` and prints status and timings. |
 
-### API y configuración
+### API and configuration
 
-`mldsa_exp.h` expone:
+`mldsa_exp.h` exposes:
 
 ```c
 int mldsa_exp_keypair(uint8_t *pk, uint8_t *sk);
@@ -70,9 +72,9 @@ int mldsa_exp_verify(const uint8_t *sig, const uint8_t *msg, size_t msg_len,
 int mldsa_exp_selftest(uint32_t cycles[4]);
 ```
 
-Tamaños ML-DSA-44: `pk = 1312 B`, `sk = 2560 B`, `sig = 2420 B`, semilla `32 B`.
+ML-DSA-44 sizes: `pk = 1312 B`, `sk = 2560 B`, `sig = 2420 B`, seed `32 B`.
 
-Flags con `MLDSA_EXP=1`:
+Flags with `MLDSA_EXP=1`:
 
 ```
 -DMLDSA_EXP_MODE
@@ -83,177 +85,176 @@ Flags con `MLDSA_EXP=1`:
 -I../third_party/mldsa-native/mldsa
 ```
 
-`randombytes()` de `mldsa-native` se implementa así: devuelve `0` si
-`rng_bytes()` tuvo éxito (que devuelve `1`) y `-1` si falla. Si el RNG falla
-(health check del ADC, etc.), la operación ML-DSA devuelve `MLD_ERR_RNG_FAIL`
-y no se produce clave. El selftest usa una clave efímera, guarda pk/sk/sig en
-buffers estáticos (no en stack) y borra el material sensible con `memset`.
+`mldsa-native`'s `randombytes()` is implemented as follows: it returns `0`
+when `rng_bytes()` succeeds (which returns `1`) and `-1` on failure. If the RNG
+fails (ADC health check, etc.), the ML-DSA operation returns
+`MLD_ERR_RNG_FAIL` and no key is produced. The self-test uses an ephemeral key,
+keeps pk/sk/sig in static buffers (not on the stack) and clears sensitive
+material with `memset`.
 
-El comando `0xC1` del selftest responde 17 bytes:
-`[status u8][ciclos u32 LE × 4]` = keygen+seed, sign, verify y verify de firma
-alterada. Códigos de estado del selftest:
+The self-test command `0xC1` replies with 17 bytes:
+`[status u8][cycles u32 LE x 4]` = keygen+seed, sign, verify and tampered
+verify. Self-test status codes:
 
-| Status | Significado |
+| Status | Meaning |
 |---:|---|
-| 0 | OK: keygen, sign, verify y rechazo de firma alterada |
-| 1 | Fallo en keygen+seed (incluye fallo del RNG/health check) |
-| 2 | Fallo en sign (incluye `randombytes()`) |
-| 3 | Fallo al re-derivar la clave pública desde la semilla |
-| 4 | Fallo en verify de una firma válida |
-| 5 | La firma alterada fue aceptada (no debería ocurrir) |
+| 0 | OK: keygen, sign, verify and tampered-signature rejection passed |
+| 1 | Failure at keygen+seed (includes RNG/health-check failure) |
+| 2 | Failure at sign (includes `randombytes()`) |
+| 3 | Failure re-deriving the public key from the seed |
+| 4 | Failure verifying a valid signature |
+| 5 | The tampered signature was accepted (should not happen) |
 
-## Recursos en el CH32X035
+## CH32X035 resource usage
 
-Toolchain: `riscv-none-elf-gcc` 15.2.0, `-Os -flto`, flags de `ch32fun`.
-Build limpio:
+Toolchain: `riscv-none-elf-gcc` 15.2.0, `-Os -flto`, `ch32fun` flags.
+Clean build:
 
-| Build | Flash | RAM estática | Stack libre (de 20 KB) |
+| Build | Flash | Static RAM | Free stack (out of 20 KB) |
 |---|---:|---:|---:|
-| v1.0.1 (mismo toolchain) | 28.956 B / 62 KB | 3.780 B / 20 KB | 16.700 B |
-| v1.0.1 + `MLDSA_EXP=1` | **45.208 B / 62 KB (71,21 %)** | **8.792 B / 20 KB (42,93 %)** | **11.688 B** |
+| v1.0.1 (same toolchain) | 28,956 B / 62 KB | 3,780 B / 20 KB | 16,700 B |
+| v1.0.1 + `MLDSA_EXP=1` | **45,208 B / 62 KB (71.21%)** | **8,792 B / 20 KB (42.93%)** | **11,688 B** |
 
-El binario publicado de v1.0.1 mide 29.392 B porque se compiló con un GCC
-anterior; el delta de agregar ML-DSA-44 con el mismo toolchain es
-**+16.252 B de flash** y **+5.012 B de RAM estática**.
+The released v1.0.1 binary is 29,392 B because it was built with an older GCC;
+the delta from adding ML-DSA-44 with the same toolchain is **+16,252 B flash**
+and **+5,012 B static RAM**.
 
-Uso de stack (`-fstack-usage`, frames estáticos, sin contar llamados):
+Stack usage (`-fstack-usage`, static frames, excluding callees):
 
-| Función | Stack |
+| Function | Stack |
 |---|---:|
-| `mldsa_signature` | **9.904 B** |
-| `mldsa_verify_internal` + `mldsa_verify` | 9.264 + 384 = 9.648 B |
-| `mldsa_keypair_internal` | 7.552 B |
-| `regen_pk_into_keybuf` (temporal de pk) | 1.328 B |
-| `mldsa_poly_uniform_eta_4x` | 1.968 B |
-| frame de interrupción USB | 96 B |
+| `mldsa_signature` | **9,904 B** |
+| `mldsa_verify_internal` + `mldsa_verify` | 9,264 + 384 = 9,648 B |
+| `mldsa_keypair_internal` | 7,552 B |
+| `regen_pk_into_keybuf` (temporary pk) | 1,328 B |
+| `mldsa_poly_uniform_eta_4x` | 1,968 B |
+| USB interrupt frame | 96 B |
 
-`mldsa_signature` es el peor caso: ~9,9 KB + frames del llamador/RNG dejan
-~1,5 KB de margen sobre los 11,7 KB libres. Por eso el selftest evita tener
-pk, sk y sig a la vez en el stack.
+`mldsa_signature` is the worst case: ~9.9 KB + caller/RNG frames leave about
+1.5 KB of margin over the 11.7 KB available. That is why the self-test avoids
+holding pk, sk and sig on the stack at the same time.
 
-## Resultado en hardware (devboard CH32X035, `MLDSA_EXP=1`)
+## Hardware result (CH32X035 devboard, `MLDSA_EXP=1`)
 
-Binario probado: 45.208 B, SHA-256
+Tested binary: 45,208 B, SHA-256
 `F2348D59F4F3E8BAB3CFC28AA254C69C65456B4CB6BB652D08FEDDE24C10D008`.
 
-- **PA2 tocado** (el health check del RNG pasa): `status 0` — keygen, sign,
-  verify y rechazo de firma alterada correctos.
-- **PA2 al aire**: `status 1` en keygen — `rng_bytes()` falla cerrado y no se
-  genera ninguna clave.
-- El selftest usa una clave efímera y no escribe en flash.
+- **PA2 touched** (RNG health check passes): `status 0` — keygen, sign, verify
+  and tampered-signature rejection all passed.
+- **PA2 floating**: `status 1` at keygen — `rng_bytes()` fails closed and no
+  key is generated.
+- The self-test uses an ephemeral key and does not write to flash.
 
-Tiempos medidos. **SysTick = HCLK/8 = 6 MHz** (HCLK 48 MHz; ch32fun deja
-`FUNCONF_SYSTICK_USE_HCLK` sin definir, así que el contador no corre a 48 MHz):
+Measured timings. **SysTick = HCLK/8 = 6 MHz** (HCLK 48 MHz; `ch32fun` leaves
+`FUNCONF_SYSTICK_USE_HCLK` undefined, so the counter does not run at 48 MHz):
 
-| Paso | Run 1 (RNG frío) | Run 2 (DRBG ya sembrado) |
+| Step | Run 1 (cold RNG) | Run 2 (DRBG already seeded) |
 |---|---:|---:|
-| keygen + seed | 3.096.911 ticks (~0,516 s) | 957.577 ticks (~0,160 s) |
-| sign (randomizada) | 2.319.050 ticks (~0,387 s) | 7.874.684 ticks (~1,312 s) |
-| verify | 926.137 ticks (~0,154 s) | 926.165 ticks (~0,154 s) |
-| verify firma alterada | 926.143 ticks (~0,154 s) | 926.156 ticks (~0,154 s) |
+| keygen + seed | 3,096,911 ticks (~0.516 s) | 957,577 ticks (~0.160 s) |
+| sign (randomized) | 2,319,050 ticks (~0.387 s) | 7,874,684 ticks (~1.312 s) |
+| verify | 926,137 ticks (~0.154 s) | 926,165 ticks (~0.154 s) |
+| tampered verify | 926,143 ticks (~0.154 s) | 926,156 ticks (~0.154 s) |
 
-La primera corrida incluye la primera llamada a `rng_bytes()`, que recolecta
-4096 muestras ADC del health check e instancia el HMAC-DRBG; no es keygen puro.
-La segunda corrida ya tiene el DRBG sembrado, por lo que keygen+seed se acerca
-al costo real de ML-DSA keygen. `sign` varía porque ML-DSA usa rejection
-sampling; `verify` es estable.
+Run 1 includes the first `rng_bytes()` call, which collects the 4096 ADC
+health-check samples and instantiates the HMAC-DRBG; it is not pure keygen
+time. Run 2 already has a seeded DRBG, so keygen+seed is closer to the real
+ML-DSA keygen cost. `sign` varies because ML-DSA uses rejection sampling;
+`verify` is stable.
 
-## Por qué solo ML-DSA-44 (y no 65 u 87)
+## Why only ML-DSA-44 (and not 65 or 87)
 
-Se compilaron los tres parámetros con los mismos flags y
-`MLD_CONFIG_REDUCE_RAM`. El código ocupa casi lo mismo (el flash **no** es el
-límite); el límite es RAM/stack:
+All three parameter sets were compiled with the same flags and
+`MLD_CONFIG_REDUCE_RAM`. Code size is almost the same (flash is **not** the
+limit); RAM/stack is:
 
 | | ML-DSA-44 | ML-DSA-65 | ML-DSA-87 |
 |---|---:|---:|---:|
-| pk / sk / sig | 1.312 / 2.560 / 2.420 B | 1.952 / 4.032 / 3.309 B | 2.592 / 4.896 / 4.627 B |
-| Código `mldsa-native` (C + asm) | ~19,9 KB | ~19,4 KB | ~19,8 KB |
-| Stack de `sign` | 9.904 B | 11.568 B | 13.872 B |
-| Stack de `verify` | 9.264 B | 10.288 B | 12.608 B |
-| Buffers estáticos necesarios | 5.012 B | 7.373 B | 9.555 B |
-| Stack libre de 20 KB | 11.688 B | 9.327 B | 7.145 B |
-| Veredicto en CH32X035 | **cabe (justo)** | **no cabe** | **no cabe** |
+| pk / sk / sig | 1,312 / 2,560 / 2,420 B | 1,952 / 4,032 / 3,309 B | 2,592 / 4,896 / 4,627 B |
+| `mldsa-native` code (C + asm) | ~19.9 KB | ~19.4 KB | ~19.8 KB |
+| `sign` stack | 9,904 B | 11,568 B | 13,872 B |
+| `verify` stack | 9,264 B | 10,288 B | 12,608 B |
+| Required static buffers | 5,012 B | 7,373 B | 9,555 B |
+| Free stack out of 20 KB | 11,688 B | 9,327 B | 7,145 B |
+| Verdict on CH32X035 | **fits (tight)** | **does not fit** | **does not fit** |
 
-- **ML-DSA-65**: `sign` necesita 11.568 B de frame y `verify` 10.288 B, por
-  encima de los 9.327 B de stack libre (y faltan los frames anidados). Queda
-  corto por ~2–4 KB. En teoría se podría mover parte del estado a RAM externa
-  por SPI o usar un MCU con más SRAM, pero no es viable en esta placa tal cual.
-- **ML-DSA-87**: `sign` necesita 13.872 B frente a 7.145 B libres; faltan
-  ~6–7 KB o más. No es realista en el CH32X035 ni siquiera con buffers
-  externos; requiere otro MCU.
+- **ML-DSA-65**: `sign` needs an 11,568 B frame and `verify` 10,288 B, above
+  the 9,327 B of free stack (and nested frames are not even counted). It is
+  short by ~2-4 KB. In theory part of the state could be moved to external
+  SPI RAM or a MCU with more SRAM could be used, but it is not viable on this
+  board as-is.
+- **ML-DSA-87**: `sign` needs 13,872 B against 7,145 B free; it is short by
+  ~6-7 KB or more. Not realistic on the CH32X035 even with external buffers;
+  it needs another MCU.
 
-## Notas de seguridad
+## Security notes
 
-- **NIST:** FIPS 204 (agosto 2024) estandariza ML-DSA-44/65/87; ML-DSA-44 es
-  categoría 2 (~128 bits clásicos), 65 es categoría 3 y 87 categoría 5. NIST
-  IR 8547 (final, octubre 2026) incluye ML-DSA como firma aprobada para la
-  transición PQC (criptografía clásica *deprecated* después de 2030 y
-  *disallowed* después de 2035).
-- **FIPS 204 y el RBG:** FIPS 204 rebaja la categoría de ML-DSA-44 de 2 a 1 si
-  se usa un RBG aprobado con menos de 192 bits de seguridad. El RNG de esta
-  placa es un HMAC-DRBG sembrado con ADC/health checks, **no** un RBG aprobado
-  FIPS; la estimación SP 800-90B con el dedo en PA2 (~5,18 bits/muestra en la
-  devboard) es una estimación estadística, no una certificación. No se debe
-  afirmar que este montaje es “FIPS 204 categoría 2 certificado”.
-- **CNSA 2.0:** para sistemas de seguridad nacional de EE. UU. se exige
-  ML-DSA-87, no ML-DSA-44.
-- **Implementación:** `mldsa-native` v2.1.0 es relativamente nuevo; aquí solo
-  se validó funcionamiento, no hay auditoría de canales laterales, fallos
-  inyectados ni revisión de tiempo constante. El signing de ML-DSA tiene
-  rejection sampling (tiempo variable). La protección contra lectura de flash
-  (`minichlink -P`) sigue siendo necesaria en producción.
-- **No es post-cuántico de extremo a extremo:** en WebAuthn/CTAP2 el PIN/UV
-  sigue usando ECDH P-256; ML-DSA-44 protege la firma de la credencial, no el
-  acuerdo de claves del PIN.
+- **NIST:** FIPS 204 (August 2024) standardizes ML-DSA-44/65/87; ML-DSA-44 is
+  category 2 (~128-bit classical), 65 is category 3 and 87 is category 5.
+  NIST IR 8547 (final, October 2026) lists ML-DSA as an approved signature
+  algorithm for the PQC transition (classical cryptography *deprecated* after
+  2030 and *disallowed* after 2035).
+- **FIPS 204 and the RBG:** FIPS 204 lowers ML-DSA-44's category from 2 to 1
+  when an approved RBG with less than 192 bits of security is used. This
+  board's RNG is an HMAC-DRBG seeded from ADC/health checks, **not** a
+  FIPS-approved RBG; the SP 800-90B estimate with a finger on PA2 (~5.18
+  bits/sample on the devboard) is a statistical estimate, not a certification.
+  Do not claim this setup is "FIPS 204 category 2 certified".
+- **CNSA 2.0:** US National Security Systems require ML-DSA-87, not
+  ML-DSA-44.
+- **Implementation:** `mldsa-native` v2.1.0 is relatively new; here we only
+  validated functionality, with no side-channel audit, fault-injection
+  testing or constant-time review. ML-DSA signing uses rejection sampling
+  (variable timing). Flash read protection (`minichlink -P`) is still required
+  in production.
+- **Not end-to-end post-quantum:** in WebAuthn/CTAP2, PIN/UV still uses ECDH
+  P-256; ML-DSA-44 protects the credential signature, not the PIN key
+  agreement.
 
-## Estado WebAuthn / CTAP2 (lo que falta)
+## WebAuthn / CTAP2 status (what is missing)
 
-Esto **no** es todavía una credencial WebAuthn:
+This is **not** a WebAuthn credential yet:
 
-- No está conectado a `authenticatorGetInfo`, `makeCredential` ni
-  `getAssertion`; el único punto de entrada es el comando vendor de test
-  `0xC1`.
-- **Estándares:** ML-DSA-44 es COSE `-48` (RFC 9964, mayo 2026; `-49`/`-50`
-  para 65/87). WebAuthn Level 3 es agnóstico al algoritmo (el RP lista los
-  algoritmos en `pubKeyCredParams`), pero CTAP 2.3 (febrero 2026) no menciona
-  ML-DSA/PQC y los navegadores/OS aún no lo soportan de forma general. Los
-  requisitos de servidor FIDO v2.3 (borrador) listan ML-DSA-44/65/87 como
-  *Recommended*.
-- **Transporte:** la respuesta CTAP actual está limitada a ~1024 B; una firma
-  ML-DSA-44 ocupa 2.420 B y una clave pública 1.312 B. CTAPHID permite
-  mensajes más grandes, pero hay que rediseñar buffers/framing del firmware y
-  vigilar el margen de stack.
-- **Almacenamiento:** los slots residentes son de 256 B; habría que guardar la
-  semilla de 32 B y derivar sk/pk bajo demanda, o definir un formato nuevo.
-  La clave privada ML-DSA-44 completa mide 2.560 B.
-- **Atestación y certificación:** no implementadas; no hay certificación FIDO
-  para ML-DSA todavía.
+- It is not connected to `authenticatorGetInfo`, `makeCredential` or
+  `getAssertion`; the only entry point is the test-only vendor command `0xC1`.
+- **Standards:** ML-DSA-44 is COSE `-48` (RFC 9964, May 2026; `-49`/`-50` for
+  65/87). WebAuthn Level 3 is algorithm-agnostic (the RP lists algorithms in
+  `pubKeyCredParams`), but CTAP 2.3 (February 2026) does not mention ML-DSA/PQC
+  and browsers/OSes do not support it generally yet. The FIDO Server
+  Requirements v2.3 (draft) list ML-DSA-44/65/87 as *Recommended*.
+- **Transport:** the current CTAP response buffer is limited to ~1024 B; an
+  ML-DSA-44 signature is 2,420 B and a public key is 1,312 B. CTAPHID supports
+  larger messages, but the firmware buffers/framing need redesign and the
+  stack margin must be watched.
+- **Storage:** resident slots are 256 B; we would store the 32 B seed and
+  derive sk/pk on demand, or define a new layout. A full ML-DSA-44 private key
+  is 2,560 B.
+- **Attestation and certification:** not implemented; there is no FIDO
+  certification for ML-DSA yet.
 
-## Siguientes pasos posibles
+## Possible next steps
 
-1. Prueba CTAP2 experimental (`getInfo`, `makeCredential`, `getAssertion` con
-   `alg = -48`) usando un cliente `python-fido2` directo por USB HID, sin
-   esperar a que los navegadores lo soporten, y verificación ML-DSA en el host.
-2. Almacenamiento por semilla de 32 B y ampliación de respuesta/chunking.
-3. Revisión de canales laterales/fallos, zeroización y protección de flash.
-4. Seguir el soporte de CTAP/WebAuthn/navegadores; para ML-DSA-65/87 haría
-   falta un MCU con más SRAM o RAM externa.
+1. Experimental CTAP2 path (`getInfo`, `makeCredential`, `getAssertion` with
+   `alg = -48`) using a direct `python-fido2` USB HID client, without waiting
+   for browsers, with host-side ML-DSA verification.
+2. 32-byte seed storage and larger response buffers/chunking.
+3. Side-channel/fault review, zeroization and flash protection.
+4. Follow CTAP/WebAuthn/browser support; ML-DSA-65/87 would need a MCU with
+   more SRAM or external RAM.
 
-## Cómo probar
+## How to test
 
 ```powershell
-# Compilar el firmware de test (nunca distribuir este binario)
+# Build the test firmware (never ship this binary in production)
 cd usb_hid_fido2
 make build MLDSA_EXP=1
 
-# Flashear (según la placa: minichlink / wlink / WCHISPTool)
+# Flash (depending on the board: minichlink / wlink / WCHISPTool)
 ..\ch32fun\minichlink\minichlink.exe -w main.bin 0x08000000 -b
 
-# En una consola elevada (Windows restringe la página HID FIDO):
+# From an elevated shell (Windows restricts the FIDO HID usage page):
 $env:PYTHONPATH = "..\..\.tools\pydeps"
 python ..\tests\mldsa\mldsa_exp_test.py
 ```
 
-Con PA2 tocado se espera `status 0` y los cuatro tiempos; con PA2 al aire,
-`status 1`. Después de probar, volver a flashear el firmware v1.0.1 de
-producción.
+With PA2 touched, expect `status 0` and the four timings; with PA2 floating,
+`status 1`. After testing, re-flash the production v1.0.1 firmware.
