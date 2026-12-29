@@ -368,7 +368,14 @@ secret stored in the PIN page), enforce token permissions, persist `signCount`, 
 optionally port the transport to other CH32/CH55 boards.
 
 ### Post-Quantum Cryptography (ML-DSA)
-Given the recent **NSA** news and guidance regarding **ECC** (Elliptic Curve Cryptography), I intend to work on an **experimental ML-DSA** (Module-Lattice-Based Digital Signature Algorithm) implementation for this project.
+
+An **experimental ML-DSA-44** port lives on the
+[`experimental/mldsa`](https://github.com/root643/unsolo-key/tree/experimental/mldsa)
+branch (not part of the v1.0.1 firmware or WebAuthn/CTAP2 flows). It vendors
+[`pq-code-package/mldsa-native`](https://github.com/pq-code-package/mldsa-native)
+v2.1.0 and runs a test-only keygen → sign → verify self-test on the CH32X035.
+See [`tests/mldsa/README.md`](tests/mldsa/README.md) for the full write-up,
+resource usage, hardware results and current limitations.
 
 ---
 
@@ -402,6 +409,9 @@ Given the recent **NSA** news and guidance regarding **ECC** (Elliptic Curve Cry
   (see [LICENSE](LICENSE)).
 - `ch32fun` is © CNLohr / WCH / E. Brombaugh, **MIT** (see `ch32fun/LICENSE`).
 - `micro-ecc` is © Kenneth MacKay, **BSD-2-Clause** (see `micro-ecc/LICENSE.txt`).
+- On the `experimental/mldsa` branch, `third_party/mldsa-native` is
+  [pq-code-package/mldsa-native](https://github.com/pq-code-package/mldsa-native)
+  v2.1.0, **Apache-2.0 OR ISC OR MIT** (see `third_party/mldsa-native/LICENSE`).
 - CTAP2 / FIDO2 are specifications of the **FIDO Alliance**.
 - Inspired by and interop-tested against [python-fido2](https://github.com/Yubico/python-fido2).
 
