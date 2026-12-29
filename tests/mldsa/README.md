@@ -1,9 +1,10 @@
 # Experimental ML-DSA-44 support (issue #2)
 
 Status: **early experiment on branch `experimental/mldsa`**. Not part of CTAP2 /
-WebAuthn, not released, and not yet run on real hardware. `MLDSA_EXP=1` builds
-are **test-only**: they expose vendor CTAPHID command `0xC1` that runs a
-keygen -> sign -> verify -> tampered-verify self-test. Never distribute them.
+WebAuthn and not released. The self-test has been run on the upstream CH32X035
+devboard (see "Hardware result" below). `MLDSA_EXP=1` builds are **test-only**:
+they expose vendor CTAPHID command `0xC1` that runs a keygen -> sign -> verify
+-> tampered-verify self-test. Never distribute them.
 
 ## What was added
 
@@ -66,20 +67,41 @@ them on the stack at once.
   transport/storage design, not just a new COSE algorithm.
 - Not integrated into CTAP2 `getInfo`/`makeCredential`/`getAssertion`; no
   attestation or WebAuthn interop yet.
-- Host-side correctness is inherited from mldsa-native's ACVP/Wycheproof tests;
-  the on-board self-test still needs to be run on hardware (see below).
+- Host-side correctness is inherited from mldsa-native's ACVP/Wycheproof tests.
+
+## Hardware result (upstream CH32X035 devboard, MLDSA_EXP=1 build)
+
+With the PA2 electrode touched (RNG health check passes), vendor command `0xC1`
+returned **status 0**: keygen, sign, verify and tampered-signature rejection all
+passed. The self-test uses a throwaway key and writes nothing to flash.
+
+With PA2 floating it returned **status 1** at keygen: `rng_bytes()` failed
+closed, so no key was generated.
+
+Measured on the board (SysTick = HCLK/8 = 6 MHz because ch32fun leaves
+`FUNCONF_SYSTICK_USE_HCLK` unset; HCLK = 48 MHz):
+
+| Step | SysTick ticks | Time at 6 MHz |
+|---|---:|---:|
+| keygen + first RNG seed | 3,096,911 | ~0.516 s |
+| sign (randomized) | 2,319,050 | ~0.387 s |
+| verify | 926,137 | ~0.154 s |
+| tampered verify (reject) | 926,143 | ~0.154 s |
+
+The keygen+seed time includes the first `rng_bytes()` call, which collects the
+4096 ADC health-check samples and instantiates the HMAC-DRBG; it is not pure
+ML-DSA keygen time. The sign step's RNG calls use the already-seeded DRBG.
 
 ## How to test on hardware
 
 1. Build the test-only firmware: `make build MLDSA_EXP=1` in `usb_hid_fido2/`.
-2. Flash it (currently the devboard has the RNG test firmware; re-flash with
-   `minichlink`/`wlink` or WCH-ISPStudio as appropriate).
+2. Flash it (`minichlink`/`wlink` or WCHISPTool as appropriate).
 3. Touch/hold the PA2 pad so the RNG health check passes, then from an elevated
    shell:
    ```
    $env:PYTHONPATH = "..\\..\\.tools\\pydeps"
    python tests/mldsa/mldsa_exp_test.py
    ```
-   Expected: status 0 and four cycle counts. With PA2 floating, expect status 1
-   (RNG fails closed).
+   Expected: status 0 and four timing values. With PA2 floating, expect status 1
+   (RNG fails closed). After testing, re-flash the production v1.0.1 firmware.
 4. Do not distribute the `MLDSA_EXP=1` binary.

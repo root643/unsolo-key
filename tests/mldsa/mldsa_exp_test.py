@@ -24,7 +24,9 @@ import sys
 VID = 0x1A86
 PID = 0xFE07
 VENDOR_REQ = 0x41  # python-fido2 ORs 0x80 -> CTAPHID vendor command 0xC1
-SYS_CLK_HZ = 48_000_000
+# ch32fun leaves FUNCONF_SYSTICK_USE_HCLK unset, so SysTick counts HCLK/8.
+# HCLK is 48 MHz on the CH32X035 (HSI, no PLL), hence 6 MHz SysTick ticks.
+SYS_TICK_HZ = 6_000_000
 
 STAGES = {
     0: "OK (keygen, sign, verify and tampered-signature rejection all passed)",
@@ -62,8 +64,8 @@ def main():
     if status == 0:
         names = ("keygen+seed", "sign", "verify", "tampered verify")
         for name, cyc in zip(names, cycles):
-            secs = cyc / SYS_CLK_HZ
-            print("  %-16s %10u SysTick cycles (~%.3f s at 48 MHz)" %
+            secs = cyc / SYS_TICK_HZ
+            print("  %-16s %10u SysTick ticks (~%.3f s at 6 MHz)" %
                   (name, cyc, secs))
     return 0 if status == 0 else 1
 
