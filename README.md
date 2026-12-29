@@ -406,3 +406,15 @@ Given the recent **NSA** news and guidance regarding **ECC** (Elliptic Curve Cry
 - Inspired by and interop-tested against [python-fido2](https://github.com/Yubico/python-fido2).
 
 Built and verified on Windows 11 with GitHub + Chrome (Windows Hello as platform).
+
+---
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=root643%2Funsolo-key&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=root643/unsolo-key&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=root643/unsolo-key&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=root643/unsolo-key&type=date&legend=top-left" />
+ </picture>
+</a>
