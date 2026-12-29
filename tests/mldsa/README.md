@@ -81,16 +81,18 @@ closed, so no key was generated.
 Measured on the board (SysTick = HCLK/8 = 6 MHz because ch32fun leaves
 `FUNCONF_SYSTICK_USE_HCLK` unset; HCLK = 48 MHz):
 
-| Step | SysTick ticks | Time at 6 MHz |
+| Step | Run 1, cold RNG (ticks) | Run 2, warm RNG (ticks) |
 |---|---:|---:|
-| keygen + first RNG seed | 3,096,911 | ~0.516 s |
-| sign (randomized) | 2,319,050 | ~0.387 s |
-| verify | 926,137 | ~0.154 s |
-| tampered verify (reject) | 926,143 | ~0.154 s |
+| keygen + seed | 3,096,911 (~0.516 s) | 957,577 (~0.160 s) |
+| sign (randomized) | 2,319,050 (~0.387 s) | 7,874,684 (~1.312 s) |
+| verify | 926,137 (~0.154 s) | 926,165 (~0.154 s) |
+| tampered verify (reject) | 926,143 (~0.154 s) | 926,156 (~0.154 s) |
 
-The keygen+seed time includes the first `rng_bytes()` call, which collects the
-4096 ADC health-check samples and instantiates the HMAC-DRBG; it is not pure
-ML-DSA keygen time. The sign step's RNG calls use the already-seeded DRBG.
+Run 1's keygen+seed includes the first `rng_bytes()` call, which collects the
+4096 ADC health-check samples and instantiates the HMAC-DRBG. In run 2 the
+DRBG was already seeded, so keygen+seed is closer to pure ML-DSA keygen time.
+Signing time varies because ML-DSA signing uses rejection sampling; verify time
+is stable.
 
 ## How to test on hardware
 
